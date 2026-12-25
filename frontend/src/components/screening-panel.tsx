@@ -5,6 +5,7 @@ import {
   endScreening, getNotice, reconnectToken, ScreeningError, sendMessage, startScreening, voiceErrorMessage, appendTurn, requestReport,
   type ScreeningCandidate, type ScreeningMode, type TranscriptTurn, type ScreeningReport, type ScreeningNotice, type ScreeningStart,
 } from "@/lib/screenings";
+import { CallRequest } from "@/components/call-request";
 import { MicIcon } from "@/components/mic-icon";
 import { PhoneIcon } from "@/components/phone-icon";
 import { ScreeningReportView } from "@/components/screening-report";
@@ -330,6 +331,7 @@ export function ScreeningPanel({ jobId, jobTitle, candidate, unavailableReason, 
           <button type="button" className="mission-button" disabled={!candidate} onClick={open}><PhoneIcon />Start screening</button>
         </div>
         {!candidate && <p className="mission-help">{unavailableReason ?? "Screening is not available for this candidate."}</p>}
+        {candidate && <CallRequest jobId={jobId} jobTitle={jobTitle} candidate={candidate} />}
       </section>
     );
   }
@@ -362,6 +364,8 @@ export function ScreeningPanel({ jobId, jobTitle, candidate, unavailableReason, 
           <button type="submit" className="mission-button" disabled={phase === "starting" || !aiConsent || (mode === "voice" && !audioConsent) || (notice.bot_check_site_key !== null && !botToken)}>{phase === "starting" ? "Starting…" : "Agree and start"}</button>
         </form> : !error && <p role="status" className="mission-help">Loading the screening notice…</p>
       )}
+
+      {phase === "consent" && candidate && <CallRequest jobId={jobId} jobTitle={jobTitle} candidate={candidate} />}
 
       {(live || phase === "ended") && (
         <ol

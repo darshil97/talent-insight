@@ -7,6 +7,7 @@ import time
 
 import httpx
 import pytest
+from botocore.exceptions import ConnectionClosedError
 from test_resumes import pdf
 
 from app.api import extraction, screenings
@@ -1059,6 +1060,27 @@ def test_turn_budget_is_a_safety_cap(make_app, api_request):
         for _ in range(5)
     ]
     assert replies[-1]["choices"][0]["message"]["content"] == interviewer.CLOSING_TIME_UP
+
+
+@pytest.mark.parametrize(("failures", "tries", "apology"), [(1, 2, False), (2, 2, True)])
+def test_a_dropped_model_connection_gets_one_more_try(
+    make_app, api_request, fake_model, monkeypatch, failures, tries, apology
+):
+    app = make_app(ai_mode="bedrock", aws_region="us-east-1", bedrock_model_id="test-model")
+    started = start(api_request, app)
+    reply, seen = fake_model.astream, []
+
+    async def astream(messages, config=None, **kwargs):
+        seen.append(messages)
+        if len(seen) <= failures:
+            raise ConnectionClosedError(endpoint_url="https://example.invalid")
+        async for chunk in reply(messages, config, **kwargs):
+            yield chunk
+
+    monkeypatch.setattr(fake_model, "astream", astream)
+    chat(api_request, app, started, [GREETING, {"role": "user", "content": "Hello"}])
+    assert len(seen) == tries
+    assert (stored(app, started).failures > 0) is apology
 
 
 def test_model_failures_fall_back_then_end(make_app, api_request, fake_model):

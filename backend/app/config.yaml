@@ -110,3 +110,15 @@ usage:
   # USD per connected minute: Deepgram Voice Agent with a custom LLM, pay as you go
   # (deepgram.com/pricing, read 2026-11-01). Check it against your plan and bills.
   deepgram_minute_price: 0.065
+
+accounts:
+  # Neon Auth URL of the branch the frontend uses; unset turns call requests off.
+  neon_auth_base_url: ${NEON_AUTH_BASE_URL}
+  # Verified emails that may review call requests; set ADMIN_EMAILS on the host.
+  admin_emails: []
+
+calls:
+  # Plivo account and the rented caller number; calling is off unless all three are set.
+  plivo_auth_id: ${PLIVO_AUTH_ID}
+  plivo_auth_token: ${PLIVO_AUTH_TOKEN}
+  from_number: ${PLIVO_FROM_NUMBER}

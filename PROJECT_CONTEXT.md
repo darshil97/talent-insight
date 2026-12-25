@@ -2,21 +2,23 @@
 
 The starting brief for a coding assistant. Read [AGENTS.md](AGENTS.md) first: it holds the working rules. This file holds the current state, the decisions to respect and where things are. Update the **Status** and **Open items** sections when work finishes; record history in Git, not here.
 
-## Status (2026-11-01)
+## Status (2026-12-25)
 
 - **All 15 roadmap modules are complete and approved.** The app is deployed: backend on Render (Singapore, Free), frontend on Vercel at `talent-insight-jet.vercel.app`. The user confirmed voice, text screening, reports and the Cloudflare check working.
 - Commit `fe87961` added the Neon usage table and prices. Render is recording: one upload's extraction and interpretation rows, sharing a `request_id`, were seen on 2026-11-01.
-- **Uncommitted:** `candidate_ref` linking, no more PDF-parse rows, and Deepgram time measured to the hang-up. Neon already has migration `0004`, and the one PDF-parse row was deleted. Render needs this code deployed.
-- Neon is at migration `0004_usage_candidate_ref`.
-- **Uncommitted (2026-11-24):** Turnstile and a daily cap on `/resumes/assess` and `/structure`, with the widget in the upload panel. Tested locally with stubbed Cloudflare and mock AI; not deployed. Render and Vercel must deploy together.
-- There is no pending module. Wait for the user's task, then propose a plan per AGENTS.md before editing.
+- Neon is at migration `0006_phone_calls`.
+- **Bot check on uploads:** Turnstile and a daily cap on `/resumes/assess` and `/structure`, with the widget in the upload panel. Tested locally with stubbed Cloudflare and mock AI.
+- **Accounts module (2026-12-24).** Neon Auth is enabled on the `production` branch, with sign-up, emailed-code verification, Google sign-in, email sign-in and sign-out in the frontend. Pages, local validation and the signed-out state were checked in a browser; Google sign-in was completed by the user in Chrome on localhost (Safari does not keep the cookies there). Email sign-up with a code, email sign-in, sign-out and anything on the hosted site were **not yet tested**. Google uses Neon's development-only shared keys and needs our own OAuth client before launch. Vercel needs two new variables ([accounts](docs/accounts.md)).
+- **Call requests (2026-12-25).** Signed-in people request a call; the admin approves or denies on `/admin/calls` ([call requests](docs/call-requests.md)). Tested offline, and in a browser with a stand-in sign-in service and an in-memory table. Migration `0005_call_requests` was applied to Neon on 2026-12-25 with approval. `NEON_AUTH_BASE_URL` and `ADMIN_EMAILS` are set in the local `backend/.env`, not yet on Render. The local backend accepted a real Neon Auth token and recognised the admin; a request and approval with a real account worked locally.
+- **Phone calls with Plivo (2026-12-25).** Approving calls the person; "not now" books an automatic call-back; "do not call" blocks the number; resume facts are erased after the call; the admin gets a temporary report ([call requests](docs/call-requests.md)). Tested against a simulated phone line and agent, and in a browser with the same stand-ins. One real call and its report worked from a local run through a tunnel. Plivo's account, KYC and number are active and the app's login works.
+- **Before calls work on the hosted site:** set the [Render and Vercel variables](docs/deployment.md), add the hosted site to Neon Auth's trusted domains if it is missing, and place one test call from Render, which also shows whether Plivo accepts a streaming server outside India. Never run a calling-enabled local backend at the same time as Render: both serve the same requests.
 
 ## Product
 
 A recruiting assistant for technical recruiters and small agencies, built as a portfolio demo. The workflow: select a job → review candidates → upload a resume → inspect the match and its evidence → optional AI screening (voice or text) → review the report → a **human decides**.
 
 - **Catalog:** four demo jobs (Senior Data Scientist, Backend Engineer, HR and Operations Specialist, Marketing Operations Specialist), twelve clearly synthetic candidates and thirteen job memberships.
-- **Non-goals:** ATS features, login, admin UI, job creation, outbound calls, automated hiring decisions, permanent uploaded-candidate records, vector DB, Redis, multi-agent orchestration.
+- **Non-goals:** ATS features, admin UI beyond call approval, job creation, automated hiring decisions, permanent uploaded-candidate records, vector DB, Redis, multi-agent orchestration.
 
 ## Architecture
 
@@ -24,9 +26,10 @@ A recruiting assistant for technical recruiters and small agencies, built as a p
 | --- | --- | --- |
 | Frontend | Next.js 16 (App Router, Webpack builds), React 19, TypeScript, Tailwind 4. Presentation only | Vercel |
 | Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy 2, Alembic, LangChain `ChatBedrockConverse`, pypdf | Render, one Uvicorn worker |
-| Database | Neon project `talent-insight`, schema `talent_insight`. The catalog is read-only at runtime; the only runtime write is `usage_events` | Neon (one database for local and hosted runs) |
+| Database | Neon project `talent-insight`, schema `talent_insight`. The catalog is read-only at runtime; runtime writes are `usage_events` and `call_requests` | Neon (one database for local and hosted runs) |
 | AI | Bedrock in `ap-southeast-2`: `openai.gpt-oss-120b-1:0` for resume assessment and reports, `au.anthropic.claude-haiku-4-5-20251001-v1:0` for the interviewer | AWS |
 | Voice | Deepgram Voice Agent (`flux-general-en` STT, `aura-2-thalia-en` TTS). Audio goes browser ↔ Deepgram; Deepgram calls the backend as a custom LLM | Deepgram |
+| Accounts | Neon Auth (managed Better Auth), Google or email and password. Next.js server actions hold the session in HTTP-only cookies | Neon, Vercel |
 | Bot check | Cloudflare Turnstile before a screening starts or an upload is assessed | Cloudflare |
 
 **Flows:**
@@ -43,14 +46,17 @@ A recruiting assistant for technical recruiters and small agencies, built as a p
 - Neon is the only database; never start a local Postgres. There are no `APP_ENV` modes.
 - Migrations and seeds against Neon need explicit user approval. Neon tests are opt-in (`--neon`) and read-only.
 - Uploaded resumes, transcripts and reports are temporary:
-  - They stay in process or browser memory only, never in Neon, files or browser storage.
-  - Sessions expire after 15 minutes, and a 60-second timer purges them.
+  - They stay in process or browser memory only, never in Neon, files or browser storage. The one exception, requested by the user: an open call request keeps short resume facts in `call_requests` until it closes.
+  - Sessions expire after 15 minutes (24 hours for a finished phone call), and a 60-second timer purges them.
 - Logs carry codes, counts and timings only, never resume or transcript text, names, capabilities or tokens.
 - `usage_events` rows hold counts and prices only: one per Bedrock call and voice session, none for PDF parses.
   - `candidate_ref` links a candidate's rows. An upload gets a random `up_…` value, carried into its screenings by the signed context; a demo candidate uses its synthetic ID.
   - `screening_ref` groups one screening's rows, and `request_id` groups one request.
 - Resumes and transcripts are untrusted input. Prompts keep instructions in Jinja Markdown templates and put data in a JSON message.
 - Job-related evidence only. Never infer protected traits, personality or performance. Never judge fluency, accent or tone.
+
+**Accounts**
+- The demo stays public. An account only identifies a person; sign-up is open, so being signed in must never be enough to place a paid call. Each call needs an admin-approved request. FastAPI verifies the Neon Auth JWT and the admin email on every request.
 
 **Evidence and scoring**
 - Missing evidence is `unknown`, never a missing skill.
@@ -86,14 +92,16 @@ A recruiting assistant for technical recruiters and small agencies, built as a p
 
 ```text
 backend/app/
-  api/          routes: jobs, candidates, resumes, extraction (assess), availability, screenings, health
+  api/          routes: jobs, candidates, resumes, extraction (assess), availability, screenings, call_requests, phone, health
   pipeline/     extraction, interpretation, evidence, scoring   (snapshot-fingerprinted)
   llm/          provider registry, Bedrock adapter, invoke      (snapshot-fingerprinted)
   prompts/      resume prompts                                  (snapshot-fingerprinted)
   voice/        sessions, interviewer, deepgram, turnstile, report, integrity, prompts/
+  calls/        dialer, Plivo client, Plivo-Deepgram audio bridge
+  auth.py       Neon Auth token and admin checks
   usage.py      usage_events recorder      config.yaml / config.py   settings
   fixtures/     jobs/*.json, candidates.json, assessments.json (snapshot)
-backend/alembic/versions/   0001 catalog, 0002 availability, 0003 usage_events, 0004 candidate_ref
+backend/alembic/versions/   0001 catalog, 0002 availability, 0003 usage_events, 0004 candidate_ref, 0005 call_requests, 0006 phone_calls
 backend/tests/              pytest (offline; Neon checks opt-in)
 frontend/src/{app,components,lib}   pages, UI, API clients (screenings, voice agent, turnstile)
 frontend/tests/             node:test
@@ -130,6 +138,8 @@ cd frontend && npm run lint && npm run typecheck && npm test && npm run build
 - [voice sessions](docs/voice-sessions.md) and [screening reports](docs/screening-reports.md): screenings and reports.
 - [resumes](docs/resumes.md), [structured extraction](docs/structured-extraction.md), [scoring](docs/scoring.md), [assessment UI](docs/assessment-ui.md): the resume pipeline.
 - [jobs](docs/jobs.md), [candidates](docs/candidates.md), [database](docs/database.md), [backend foundation](docs/backend-foundation.md), [frontend layout](docs/frontend-layout.md).
+- [accounts](docs/accounts.md): sign-up, sign-in, Neon Auth settings and limits.
+- [call requests](docs/call-requests.md): requesting, approving and placing phone calls.
 - [provider research](docs/provider-research.md): provider findings and limits.
 
 ## Open items and limits

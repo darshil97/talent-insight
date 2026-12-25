@@ -1,6 +1,6 @@
 # Data retention and logs
 
-Uploaded resumes, screening transcripts and reports are temporary: nothing about a real candidate is written to Neon, files or browser storage. Neon holds only the synthetic demo catalog and the counts-only usage table.
+Uploaded resumes, screening transcripts and reports are temporary: they are not written to Neon, files or browser storage. The one exception is an open [call request](call-requests.md), which keeps short resume facts. Neon also holds the synthetic demo catalog, the counts-only usage table and user accounts.
 
 ## Where data lives
 
@@ -13,6 +13,8 @@ Uploaded resumes, screening transcripts and reports are temporary: nothing about
 | Transcript and report on the page | React state | Close, refresh or leaving the page | No one |
 | Bot-check token | Browser → backend → Cloudflare | Single use, valid 5 minutes ([Turnstile](provider-research.md#cloudflare-turnstile)) | Cloudflare; the widget also talks to Cloudflare directly |
 | Demo jobs, candidates and assessments | Neon and the packaged snapshot | Kept: synthetic demo data | Bedrock only when the snapshot is refreshed by hand |
+| User accounts: name, email, password hash, sessions (with IP address and browser) | Neon `neon_auth` schema, managed by Neon Auth; session cookies in the browser | Kept until the account is deleted | Neon Auth, which emails the codes |
+| Call requests: name, email, phone number, role; for uploads, short resume facts and requirement statuses | Neon `talent_insight.call_requests` | Resume facts when the call is finished or the request is closed; the whole row after 30 days, except the number of someone who asked not to be called | Plivo gets the number and carries the audio; Deepgram and Bedrock as in a voice screening |
 | Usage rows | Neon `talent_insight.usage_events` | Kept until deleted by hand | No one |
 
 Session timers and limits: [screening sessions](voice-sessions.md#sessions-limits-and-timers).
@@ -31,6 +33,10 @@ Screening usage: voice, demo candidate, interviewer, 547 s to last request, 9 an
 ```
 
 Fields: mode; candidate kind (`demo` or `upload`); how it ended (`interviewer`, `time_limit`, `failure`, `ended_early`, or `not_started` / `not_ended` if no turn ran or it expired while running); seconds from session creation to the last request that used it; candidate answers; finished interviewer turns; all turn requests including replaced ones; voice reconnects; whether a report was built. A restart drops sessions without a line.
+
+## Call requests
+
+The table never holds the PDF, its full text, quotes or scores. A database check refuses resume facts on a closed request. Finishing a call also erases them. If someone asks not to be called again, their name, email and user ID are blanked after 30 days and only the number is kept, to refuse it. A finished call's conversation stays in process memory for up to 24 hours for the admin's report, then is purged; the app does not record audio. The backend deletes rows older than 30 days at startup and every hour; while the host sleeps, deletion waits until it wakes. Only the admin route returns full numbers; logs carry no names, numbers or emails.
 
 ## Usage table on Neon
 

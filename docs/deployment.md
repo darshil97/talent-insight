@@ -26,6 +26,8 @@ Keep a single Uvicorn worker: screening sessions and limits live in process memo
 | Plain values | `PYTHON_VERSION=3.12.16`, `DOCS_ENABLED=false`, `LOG_LEVEL=INFO`, `AI_MODE=bedrock`, `AWS_REGION=ap-southeast-2`, `BEDROCK_MODEL_ID=openai.gpt-oss-120b-1:0`, `VOICE_BEDROCK_MODEL_ID=au.anthropic.claude-haiku-4-5-20251001-v1:0`, `RESUME_TIMEOUT_SECONDS=30`, `VOICE_SESSIONS_PER_HOUR=3`, `CORS_ALLOWED_ORIGINS=["https://YOUR-APP.vercel.app","http://127.0.0.1:3000","http://localhost:3000"]` |
 | Optional | `AI_ASSESSMENTS_PER_DAY` (upload assessments per rolling 24 hours, default 100), `VOICE_SESSIONS_PER_DAY` (default 20) |
 | Secrets | `DATABASE_URL` (pooled Neon URL), `AWS_BEARER_TOKEN_BEDROCK`, `DEEPGRAM_API_KEY`, `SESSION_SIGNING_SECRET` (new random value), `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` |
+| Call requests | `NEON_AUTH_BASE_URL` and `ADMIN_EMAILS`; apply migrations `0005_call_requests` and `0006_phone_calls` first ([call requests](call-requests.md)) |
+| Phone calls | `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN` and `PLIVO_FROM_NUMBER`, with voice on. Call-backs need the service awake, which UptimeRobot provides. A deploy ends any call in progress |
 | After the first deploy | `VOICE_PUBLIC_API_URL=https://YOUR-SERVICE.onrender.com` (the service's own URL, no trailing slash), then `VOICE_MODE=deepgram` |
 
 Text screenings work before the two voice variables are set. Saving any variable restarts the service.
@@ -40,7 +42,7 @@ Text screenings work before the two voice variables are set. Saving any variable
 | Framework Preset | Next.js |
 | Install / Build | `npm ci` / `npm run build` |
 | Node.js | 24.x |
-| Environment | `NEXT_PUBLIC_API_BASE_URL=https://YOUR-SERVICE.onrender.com` |
+| Environment | `NEXT_PUBLIC_API_BASE_URL=https://YOUR-SERVICE.onrender.com`; for [accounts](accounts.md), `NEON_AUTH_BASE_URL` and a new `NEON_AUTH_COOKIE_SECRET` |
 
 The API URL is built into the bundle: **redeploy after changing it**. Put the production origin (e.g. `https://talent-insight-jet.vercel.app`) in Render's `CORS_ALLOWED_ORIGINS`. Per-deployment and branch URLs are not in the list, so screenings work only from the production URL.
 

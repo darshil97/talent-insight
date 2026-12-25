@@ -9,14 +9,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.availability import router as availability_router
+from app.api.call_requests import purge_periodically
+from app.api.call_requests import router as call_requests_router
 from app.api.candidates import router as candidates_router
 from app.api.extraction import BOT_CHECK_HEADER, extraction_error_handler
 from app.api.extraction import router as extraction_router
 from app.api.health import router as health_router
 from app.api.jobs import router as jobs_router
+from app.api.phone import router as phone_router
 from app.api.resumes import router as resumes_router
 from app.api.screenings import router as screenings_router
 from app.api.screenings import voice_error_handler
+from app.auth import KeyStore
+from app.calls.bridge import open_agent
+from app.calls.dialer import Dialer
 from app.config import Settings, load_settings
 from app.core.logging import configure_logging
 from app.core.request_context import HEADER, RequestIdMiddleware
@@ -51,10 +57,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.database_engine = create_database_engine(settings.database_url)
         purger = asyncio.create_task(purge_sessions(app))
         flusher = asyncio.create_task(flush_periodically(app))
+        call_purger = asyncio.create_task(purge_periodically(app))
+        dialer = asyncio.create_task(app.state.dialer.run())
         try:
             yield
         finally:
-            for task in (purger, flusher):
+            for task in (dialer, purger, flusher, call_purger):
                 task.cancel()
                 with suppress(asyncio.CancelledError):
                     await task
@@ -86,6 +94,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Tests replace these with httpx mock transports; None uses the network.
     app.state.deepgram_transport = None
     app.state.turnstile_transport = None
+    app.state.dialer = Dialer(app)
+    # Tests replace this with a stand-in agent connection.
+    app.state.agent_connect = open_agent
+    app.state.auth_keys = KeyStore(settings.neon_auth_base_url)
     register_error_handlers(app)
     app.add_exception_handler(ExtractionFailure, extraction_error_handler)
     app.add_exception_handler(VoiceFailure, voice_error_handler)
@@ -96,6 +108,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(extraction_router)
     app.include_router(availability_router)
     app.include_router(screenings_router)
+    app.include_router(call_requests_router)
+    app.include_router(phone_router)
     app.add_middleware(SafeErrorsMiddleware)
     # Wraps the error boundary so sanitized HTTP 500s also carry the request ID.
     app.add_middleware(RequestIdMiddleware)

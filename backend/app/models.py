@@ -1,4 +1,7 @@
-"""Curated demo catalog and metered usage. Uploaded candidates have no persistence model."""
+"""Curated demo catalog, metered usage and call requests.
+
+Uploads are not stored, except short resume facts inside an open call request.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +10,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -23,6 +27,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
     true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -190,3 +195,61 @@ class UsageEvent(Base):
     candidate_ref: Mapped[str | None] = mapped_column(String(64))
     request_id: Mapped[str | None] = mapped_column(String(64))
     details: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+OPEN_CALL_STATUSES = ("requested", "approved", "calling")
+_OPEN_CALL = text("status IN ('requested','approved','calling')")
+MAX_CALL_ATTEMPTS = 3
+
+
+class CallRequest(Base):
+    """A signed-in person's request for a phone call; personal data, deleted after 30 days."""
+
+    __tablename__ = "call_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('requested','approved','calling','completed','failed','declined',"
+            "'denied','cancelled')",
+            name="status",
+        ),
+        CheckConstraint("candidate_kind IN ('demo','upload')", name="candidate_kind"),
+        # The database itself refuses to keep resume facts on a closed request.
+        CheckConstraint(
+            "resume_context IS NULL OR status IN ('requested','approved','calling')",
+            name="resume_open_only",
+        ),
+        Index(
+            "uq_call_requests_open_user",
+            "user_id",
+            unique=True,
+            postgresql_where=_OPEN_CALL,
+            sqlite_where=_OPEN_CALL,
+        ),
+        Index("ix_call_requests_created_at", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # The Neon Auth user ID; that schema is managed by Neon, so there is no foreign key.
+    user_id: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(254))
+    email: Mapped[str] = mapped_column(String(254))
+    phone: Mapped[str] = mapped_column(String(16))
+    job_id: Mapped[str] = mapped_column(String(64))
+    job_title: Mapped[str] = mapped_column(String(120))
+    candidate_kind: Mapped[str] = mapped_column(String(8))
+    # The synthetic demo ID, or the upload's random usage reference.
+    candidate_ref: Mapped[str | None] = mapped_column(String(64))
+    # Uploads only: short verified phrases and requirement statuses, erased when the request closes.
+    resume_context: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
+    )
+    status: Mapped[str] = mapped_column(String(16))
+    notice_version: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When to dial an approved request; unset is never dialled.
+    call_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    called_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    # A short code for how the last call went, such as callback, busy or completed.
+    outcome: Mapped[str | None] = mapped_column(String(24))

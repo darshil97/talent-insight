@@ -53,6 +53,25 @@ Source: [server-side validation](https://developers.cloudflare.com/turnstile/get
 - Observed 2026-10-31: results from Cloudflare's published test keys carry no `action` but set `metadata.result_with_testing_key`; the app accepts that flag, since production secrets reject test tokens.
 - The widget script loads from `challenges.cloudflare.com` with explicit rendering; no npm package is needed.
 
+## Outbound phone calls
+
+Read 2026-12-24; nothing was signed up for or tested. The existing Deepgram interviewer can be reused: a telephony provider dials the number and streams the call's audio over a WebSocket to the backend, which bridges it to Deepgram ([Deepgram's outbound guide](https://developers.deepgram.com/docs/outbound-telephony-agent) does this with Twilio). So the trial must allow **bidirectional media streaming**, not just calls.
+
+| Provider | Free trial | Streaming on trial | Calls to India |
+| --- | --- | --- | --- |
+| [Plivo](https://www.plivo.com/voice/pricing/us/) | $10 (₹1,000 on the [India page](https://www.plivo.com/voice/pricing/in/)), no card | [Bidirectional, mu-law 8 kHz](https://plivo.com/docs/voice-agents/audio-streaming/xml/stream), included in the call price; trial limits not published where we could read them | [Local routes](https://www.plivo.com/docs/voice/concepts/india-calling.md) need an Indian business with KYC, and both call legs in India; otherwise international rates and caller ID |
+| [Telnyx](https://developers.telnyx.com/docs/account-setup/levels-and-capabilities/trial.md) | $5; one verified number, 10 minutes per call, 10 calls an hour | [Bidirectional RTP](https://developers.telnyx.com/docs/voice/programmable-voice/media-streaming); trial page does not say | Not checked |
+| [Twilio](https://www.twilio.com/docs/usage/trials) | 75 minutes, 30 days, five verified numbers, sign-up country only | **Blocked:** [`<Stream>` and `<ConversationRelay>`](https://www.twilio.com/docs/usage/trials/try-out-voice.md) need a paid account | [Only from non-Indian numbers](https://www.twilio.com/en-us/guidelines/in/voice), not guaranteed; [$0.0496/min to mobiles](https://www.twilio.com/en-us/voice/pricing/in) |
+| [Exotel](https://developer.exotel.com/docs/getting-started/trial-account) | 7 days, amount not stated, ten whitelisted numbers | Not stated | Indian provider; KYC to go live |
+
+**Plivo was chosen for calls within India** (read 2026-12-25 in Plivo's docs; nothing tested by calling):
+
+- Needs an India-region account, approved KYC and an Indian number rented from Plivo as caller ID. Our account, KYC and number are active.
+- [Both ends of a call must be in India](https://plivo.com/docs/voice/concepts/india-calling), otherwise it fails with `violates_media_anchoring`. For SIP, the voice server must be in India too. For audio streaming the docs state no such rule and [suggest Singapore or Mumbai](https://plivo.com/docs/voice-agents/audio-streaming/concepts/audio-streaming-guide) for the WebSocket server. **Whether Render in Singapore is accepted is unconfirmed**; only Plivo support or a real call can tell. Deepgram has an India endpoint if it is needed (`VOICE_AGENT_URL`).
+- Fixed-line numbers are for service and transactional calls. Explicit consent for some service calls lasts 7 days. After a complaint, proof of opt-in is due within 7 days, and that person must not be called again.
+- About ₹0.38 a minute in 30-second steps, streaming included, plus Deepgram's per-minute price. The number costs 2.50 a month in the account's currency.
+- Signature V3 is a base64 HMAC-SHA256, with the Auth Token, of the URL, `?` plus the sorted form names and values, a dot and the nonce ([Plivo's Python SDK](https://github.com/plivo/plivo-python/blob/master/plivo/utils/signature_v3.py)). A stream may be signed with its `wss://` or `https://` address; both are accepted.
+
 ## Prices
 
 Used for `cost_usd` in the usage table; set in `backend/app/config.yaml`.

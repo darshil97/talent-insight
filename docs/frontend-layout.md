@@ -12,9 +12,13 @@ Next.js App Router, React, TypeScript and Tailwind in `frontend/src`. Pages are 
 | `/jobs/<jobId>` | Details tab: requirements, screening criteria, questions |
 | `/jobs/<jobId>/candidates` | Candidates tab: ranked pool, PDF upload, screening |
 | `/jobs/<jobId>/candidates/<candidateId>` | Profile and resume with evidence excerpt highlighting |
+| `/sign-in`, `/sign-up` | [Account](accounts.md) forms, including the emailed-code step |
+| `/admin/calls` | [Call requests](call-requests.md) for the admin |
+| `/api/account` | Whether to show the admin link |
+| `/api/session` | Name and email of the signed-in user, for the top bar |
 | Anything else | 404 in the same shell, linking to the overview |
 
-- `/` and `/guide` need no backend; `/jobs` routes do.
+- `/sign-in`, `/sign-up`, `/` and `/guide` need no backend; `/jobs` routes do.
 - Malformed IDs show a not-found state without an API call.
 
 ## Shell

@@ -66,14 +66,31 @@ def test_openapi_describes_health_contract(
         "/screenings/{session_id}/report",
         "/screenings/{session_id}/messages",
         "/screenings/{session_id}/chat/completions",
+        "/account",
+        "/call-requests",
+        "/call-requests/mine",
+        "/call-requests/mine/cancel",
+        "/admin/call-requests",
+        "/admin/call-requests/{request_id}/{decision}",
+        "/admin/call-requests/{request_id}/report",
     }
     assert all(
         set(path)
         == (
             {"post"}
-            if name in {"/resumes/extract", "/availability", "/screenings"}
+            if name in {"/resumes/extract", "/availability", "/screenings", "/call-requests"}
             or name.endswith(
-                ("/structure", "/assess", "/token", "/end", "/report", "/completions", "/messages")
+                (
+                    "/structure",
+                    "/assess",
+                    "/token",
+                    "/end",
+                    "/report",
+                    "/completions",
+                    "/messages",
+                    "/cancel",
+                    "/{decision}",
+                )
             )
             else {"get"}
         )

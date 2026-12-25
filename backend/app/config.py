@@ -92,6 +92,11 @@ _yaml_fields = {
     "usage.token_prices": "usage_token_prices",
     "usage.deepgram_minute_price": "usage_deepgram_minute_price",
     "bot_check.turnstile_secret_key": "turnstile_secret_key",
+    "accounts.neon_auth_base_url": "neon_auth_base_url",
+    "accounts.admin_emails": "admin_emails",
+    "calls.plivo_auth_id": "plivo_auth_id",
+    "calls.plivo_auth_token": "plivo_auth_token",
+    "calls.from_number": "plivo_from_number",
 }
 _model_name = r"^[a-z0-9][a-z0-9.-]{0,79}$"
 
@@ -342,6 +347,21 @@ class Settings(BaseSettings):
         default=None, validation_alias="TURNSTILE_SECRET_KEY"
     )
 
+    # Accounts: unset turns call requests off. Only these verified emails may review them.
+    neon_auth_base_url: str | None = Field(default=None, validation_alias="NEON_AUTH_BASE_URL")
+    admin_emails: tuple[str, ...] = Field(
+        default=(), max_length=20, validation_alias="ADMIN_EMAILS"
+    )
+
+    # Phone calls through Plivo; off unless all three are set.
+    plivo_auth_id: str | None = Field(
+        default=None, pattern=r"^[A-Z0-9]{20}$", validation_alias="PLIVO_AUTH_ID"
+    )
+    plivo_auth_token: SecretStr | None = Field(default=None, validation_alias="PLIVO_AUTH_TOKEN")
+    plivo_from_number: str | None = Field(
+        default=None, pattern=r"^\+[1-9][0-9]{7,14}$", validation_alias="PLIVO_FROM_NUMBER"
+    )
+
     # Metered usage rows on Neon; recording needs DATABASE_URL as well.
     usage_recording: bool = Field(default=True, validation_alias="USAGE_RECORDING")
     # [model ID, USD per million input tokens, USD per million output tokens]; a tuple keeps
@@ -374,14 +394,21 @@ class Settings(BaseSettings):
             raise ValueError("Voice wrap-up must precede the screening limit and session expiry")
         return self
 
-    @field_validator("voice_public_api_url", "voice_api_url")
+    @field_validator("admin_emails")
+    @classmethod
+    def admin_emails_are_addresses(cls, emails: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not re.fullmatch(r"[^\s@,]+@[^\s@,]+\.[^\s@,]+", email) for email in emails):
+            raise ValueError("ADMIN_EMAILS must be a JSON array of email addresses")
+        return tuple(dict.fromkeys(email.lower() for email in emails))
+
+    @field_validator("voice_public_api_url", "voice_api_url", "neon_auth_base_url")
     @classmethod
     def voice_http_url(cls, value: str | None) -> str | None:
         if value is None:
             return None
         url = _http_url.validate_python(value)
         if url.scheme == "http" and not is_loopback(url.host or ""):
-            raise ValueError("Non-loopback voice URLs must use HTTPS")
+            raise ValueError("Non-loopback service URLs must use HTTPS")
         if (
             value != value.strip()
             or url.username is not None
@@ -389,7 +416,7 @@ class Settings(BaseSettings):
             or url.query is not None
             or url.fragment is not None
         ):
-            raise ValueError("Voice URLs cannot include credentials, queries or fragments")
+            raise ValueError("Service URLs cannot include credentials, queries or fragments")
         return str(url).removesuffix("/")
 
     @field_validator("voice_agent_url")
@@ -497,7 +524,7 @@ def load_settings() -> Settings:
             "CORS_ALLOWED_ORIGINS, LOG_LEVEL, "
             "database URLs, RESUME_*/AI_*/MATCH_*/RANKING_* settings, "
             "AWS/Bedrock settings, VOICE_*/DEEPGRAM_*/SESSION_SIGNING_SECRET settings, "
-            "TURNSTILE_* keys, USAGE_* settings "
+            "TURNSTILE_* keys, NEON_AUTH_BASE_URL, ADMIN_EMAILS, PLIVO_*, USAGE_* settings "
             "and backend/.env; "
             "remove legacy APP_ENV."
         ) from None

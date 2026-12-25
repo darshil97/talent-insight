@@ -41,11 +41,11 @@ from app.voice.envelope import verify_context
 from app.voice.interviewer import (
     MAX_CHAT_BYTES,
     ChatRequest,
-    MarkerFilter,
     chunk,
     completion,
     failure_reply,
     final_chunks,
+    marker_filter,
     parse_chat,
     plan_turn,
     record,
@@ -100,6 +100,11 @@ ERRORS = {
     "voice_provider_throttled": (503, "Deepgram is busy. Try again shortly."),
     "voice_provider_timeout": (504, "Deepgram did not respond in time. Try again."),
     "voice_provider_unavailable": (503, "Deepgram is unavailable. Try again later."),
+    "number_opted_out": (
+        409,
+        "Someone at this number asked us not to call it again, so we cannot call it.",
+    ),
+    "call_report_unavailable": (404, "This call's conversation is no longer available."),
     "screening_active": (409, "End the screening before requesting its report."),
     "report_too_large": (413, "This conversation is too long for a report."),
     "report_timeout": (504, "Preparing the report took too long. Try again."),
@@ -288,6 +293,11 @@ async def screening_report(
 ) -> ScreeningReport:
     """The temporary report for an ended screening, built once and shared by repeat requests."""
     session = request.app.state.voice_sessions.get(session_id, body.capability)
+    response.headers["Cache-Control"] = "no-store"
+    return await shared_report(request, session)
+
+
+async def shared_report(request: Request, session: ScreeningSession) -> ScreeningReport:
     if session.state != "ended":
         raise VoiceFailure("screening_active")
     if session.report is None:
@@ -302,7 +312,6 @@ async def screening_report(
             await asyncio.shield(task)
         except ExtractionFailure as exc:
             raise VoiceFailure(_REPORT_ERRORS.get(exc.code, "report_unavailable")) from None
-    response.headers["Cache-Control"] = "no-store"
     return session.report
 
 
@@ -416,10 +425,16 @@ def _finish(session, turn_id: int) -> bool:
     return active
 
 
+def _close_phone(session, marker) -> None:
+    """A phone interviewer's closing marker also says what to do about calling again."""
+    if session.phone is not None and marker.ended:
+        session.phone.close(marker.marker)
+
+
 async def _complete(session, chat, turn, turn_id: int) -> dict:
     text, end = turn.fixed or "", turn.end
+    marker = marker_filter(session)
     if turn.deltas is not None:
-        marker = MarkerFilter()
         try:
             async for delta in turn.deltas:
                 if session.active_turn != turn_id:
@@ -439,11 +454,12 @@ async def _complete(session, chat, turn, turn_id: int) -> dict:
     if not _finish(session, turn_id):
         return completion("", False)
     record(session, chat, text, end, turn.counted)
+    _close_phone(session, marker)
     return completion(text, end)
 
 
 async def _stream(session, chat, turn, turn_id: int):
-    marker = MarkerFilter()
+    marker = marker_filter(session)
     sent = False
     replaced = False
     text, end = turn.fixed or "", turn.end
@@ -488,3 +504,4 @@ async def _stream(session, chat, turn, turn_id: int):
             await turn.deltas.aclose()
         if _finish(session, turn_id) and not replaced:
             record(session, chat, text, end, turn.counted)
+            _close_phone(session, marker)

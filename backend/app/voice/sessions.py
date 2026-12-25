@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from app.voice.contracts import InterviewContext, VoiceFailure
+from app.voice.phone import PhoneLine
 
 logger = logging.getLogger(__name__)
 MAX_SESSIONS = 64
@@ -76,6 +77,9 @@ class ScreeningSession:
     # The temporary report, built once after the screening ends and shared by repeat requests.
     report: object | None = field(default=None, repr=False)
     report_task: object | None = field(default=None, repr=False)
+    # Set when the screening runs over a phone call placed by this backend.
+    phone: PhoneLine | None = None
+    usage_logged: bool = False
 
 
 class SessionStore:
@@ -93,8 +97,7 @@ class SessionStore:
                 session.state == "issued" and now - session.created >= ACTIVATION_SECONDS
             ):
                 del self._sessions[session_id]
-                log_usage(session)
-                self._record_deepgram(session)
+                self.record_usage(session)
             elif (
                 session.state == "active"
                 and session.started is not None
@@ -156,6 +159,14 @@ class SessionStore:
     def discard(self, session_id: str) -> None:
         # The admission timestamp stays, so failed starts still count towards the hourly limit.
         self._sessions.pop(session_id, None)
+
+    def record_usage(self, session: ScreeningSession) -> None:
+        """Once per session: as it expires, or at hang-up for a phone call kept for its report."""
+        if session.usage_logged:
+            return
+        session.usage_logged = True
+        log_usage(session)
+        self._record_deepgram(session)
 
     def _record_deepgram(self, session: ScreeningSession) -> None:
         """Estimate a voice call's Deepgram time; Deepgram bills the connection we never see."""

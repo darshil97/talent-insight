@@ -601,16 +601,22 @@ async def _report_once(
     attempt: int,
     issues: tuple[str, ...],
 ) -> Outcome[ReportSalvage]:
-    value = await invoke_structured(
-        settings,
-        stage="report",
-        attempt=attempt,
-        system=report_prompt(context, issues),
-        payload=report_payload(context, transcript),
-        schema=provider_json_schema(ReportOutput),
-        output_name="ScreeningReview",
-        root_key="topics",
-    )
+    try:
+        value = await invoke_structured(
+            settings,
+            stage="report",
+            attempt=attempt,
+            system=report_prompt(context, issues),
+            payload=report_payload(context, transcript),
+            schema=provider_json_schema(ReportOutput),
+            output_name="ScreeningReview",
+            root_key="topics",
+        )
+    except ExtractionFailure as exc:
+        # Reports often follow a quiet spell, when the pooled Bedrock connection has been dropped.
+        if exc.code == "ai_unavailable":
+            raise ExtractionFailure(exc.code, retryable=True) from None
+        raise
     result = salvage_report(value, context, transcript)
     # Retry only when most judgments could not be verified; otherwise unassessed is honest.
     retry = tuple(result.issues) if result.discarded * 2 > max(result.claimed, 1) else ()

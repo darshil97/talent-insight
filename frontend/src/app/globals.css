@@ -436,3 +436,52 @@ main:focus {
 .mission-outline-button:disabled { opacity: .5; cursor: not-allowed; }
 .mission-outline-button:disabled:hover { background: transparent; }
 .mission-detail-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+/* Accounts: the sign-in and sign-up pages, and the top bar entry. */
+.mission-auth { max-width: 440px; }
+.mission-auth h1 { margin: 0 0 14px; font-size: 40px; font-weight: 800; line-height: 1.1; letter-spacing: -.05em; }
+.mission-auth h1 span { color: #f2a762; }
+.mission-auth>p:not(.mission-kicker) { margin: 0 0 26px; color: #a7bab6; font-size: 14px; line-height: 1.7; }
+.mission-auth-form { display: grid; gap: 16px; padding: 24px; border: 1px solid #567071; background: #17252a; }
+.mission-google-button { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; padding: 8px 16px; border: 1px solid #747775; background: #fff; color: #1f1f1f; font: 700 15px Arial, sans-serif; cursor: pointer; }
+.mission-google-button:hover { background: #e8eeed; }
+.mission-google-button:focus-visible { outline: 2px solid #f2a762; outline-offset: 2px; }
+.mission-google-button:disabled { opacity: .6; cursor: default; }
+.mission-auth-google { padding-bottom: 0; border-bottom: 0; }
+.mission-auth-google + .mission-auth-form { padding-top: 16px; border-top: 0; }
+.mission-auth-form h2 { margin: 0; font: 700 17px Arial, sans-serif; }
+.mission-auth-form label { display: grid; gap: 6px; color: #b9c8c4; font: 700 12px Arial, sans-serif; }
+.mission-auth-form input { width: 100%; min-height: 48px; background: #101b20; color: #e5efed; border: 1px solid #567071; padding: 8px 12px; font: 16px Arial, sans-serif; }
+.mission-auth-form input:focus-visible { outline: 2px solid #f2a762; outline-offset: 1px; }
+.mission-auth-form .mission-help, .mission-auth-form .mission-error { margin: 0; }
+.mission-auth-form a { color: #f2a762; text-decoration: underline; }
+.mission-topbar-actions { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.mission-account { max-width: 180px; overflow: hidden; color: #9cadaa; font: 700 12px Arial, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) { .mission-account { display: none; } .mission-topbar-actions { gap: 12px; } }
+
+/* Call requests: the request form inside a screening panel, and the admin page. */
+.mission-call { display: grid; gap: 12px; padding-top: 18px; border-top: 1px solid #355056; }
+.mission-call h3 { margin: 0; font: 700 15px Arial, sans-serif; }
+.mission-call .mission-help, .mission-call .mission-error { margin: 0; }
+.mission-call a { color: #f2a762; text-decoration: underline; }
+.mission-call-status { display: grid; justify-items: start; gap: 10px; padding: 16px; border-left: 3px solid #f2a762; background: #1a292d; }
+.mission-call-status strong { font: 700 15px Arial, sans-serif; }
+.mission-call-status p { margin: 0; color: #d3dfdc; font: 13px/1.6 Arial, sans-serif; }
+.mission-call-phone { display: grid; gap: 6px; color: #b9c8c4; font: 700 12px Arial, sans-serif; }
+.mission-call-phone input { max-width: 320px; min-height: 48px; background: #101b20; color: #e5efed; border: 1px solid #567071; padding: 8px 12px; font: 16px Arial, sans-serif; }
+.mission-call-table { min-width: 720px; }
+.mission-call-table th, .mission-call-table td { padding-left: 12px; padding-right: 12px; }
+.mission-call-table .mission-tag { display: inline-block; }
+.mission-call-actions { display: flex; gap: 8px; }
+.mission-admin-heading { margin-bottom: 26px; }
+.mission-admin-heading h1 { margin: 0 0 14px; font-size: 40px; font-weight: 800; line-height: 1.1; letter-spacing: -.05em; }
+.mission-admin-heading h1 span { color: #f2a762; }
+.mission-admin-heading>p:not(.mission-kicker) { margin: 0; max-width: 640px; color: #a7bab6; font-size: 14px; line-height: 1.7; }
+@media (max-width: 760px) {
+  .mission-topbar:has(a[href="/admin/calls"]) > p { display: none; }
+  .mission-topbar-actions:has(a[href="/admin/calls"]) > a[href="/guide"] { display: none; }
+  /* Each request becomes a card, so the decision buttons are visible without sideways scrolling. */
+  .mission-call-table { min-width: 0; }
+  .mission-call-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mission-call-table tr { display: grid; gap: 10px; padding: 18px 24px; border-top: 1px solid #355056; }
+  .mission-call-table td, .mission-call-table td:first-child { padding: 0; border: 0; }
+}

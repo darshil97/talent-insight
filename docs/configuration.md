@@ -6,7 +6,7 @@ Every backend setting has a default in [`backend/app/config.yaml`](../backend/ap
 - **Empty values** fall through to the next source.
 - **Unknown keys** in `.env` or YAML, and invalid values, stop the backend at startup. The error message never echoes the value.
 - **Changes** need a restart. On Render, saving a variable restarts the service, which drops any screening in progress.
-- **Secrets** go only in `backend/.env` (ignored by Git) or Render's environment. Never put them in the frontend or in `NEXT_PUBLIC_` variables.
+- **Secrets** go only in `backend/.env` (ignored by Git) or Render's environment. Never put them in `NEXT_PUBLIC_` variables. The one frontend secret is `NEON_AUTH_COOKIE_SECRET`, kept in `frontend/.env.local` (ignored by Git) and Vercel.
 
 ## Backend: what to set where
 
@@ -52,6 +52,10 @@ On this Mac the shell profile exports an old `AWS_BEARER_TOKEN_BEDROCK`, which o
 | `VOICE_SESSIONS_PER_DAY` | Optional | Optional | Screening starts per process per rolling 24 hours, 1–500, default 20. |
 | `TURNSTILE_SITE_KEY` | Unset | Required | Cloudflare Turnstile site key (public). The backend sends it to the page through `/screenings/notice` and `/resumes/limits`. With both keys set, screenings and upload assessments need a passed check. |
 | `TURNSTILE_SECRET_KEY` | Unset | Secret | Turnstile secret. Set both keys or neither, otherwise startup fails. Locally, Cloudflare's always-pass test pair (`1x00000000000000000000AA` / `1x0000000000000000000000000000000AA`) works on `localhost`. |
+| `NEON_AUTH_BASE_URL` | Unset | Required for call requests | The same Neon Auth URL as the frontend; used to verify sign-in tokens. Unset turns call requests off. |
+| `ADMIN_EMAILS` | `[]` | Required for call requests | JSON array of verified sign-in emails that may review call requests, e.g. `["admin@example.com"]`. |
+| `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN` | Unset or secret | Secret, for phone calls | Plivo account login; the token also checks Plivo's signatures. |
+| `PLIVO_FROM_NUMBER` | Unset | Required for phone calls | The rented caller number with country code, e.g. `+91…`. [Calling](call-requests.md#turning-it-on) stays off unless all three are set and voice is `deepgram`. |
 
 ### Usage tracking
 
@@ -82,8 +86,10 @@ Limits and counters live in each process's memory and reset on restart. Run one 
 | Variable | Local | Vercel | What it does |
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_API_BASE_URL` | Set by `run_local.sh` (`http://127.0.0.1:8000`); to use another backend, export it before `start`. `frontend/.env.local` applies only to a direct `npm run dev` | Required: the Render URL, e.g. `https://YOUR-SERVICE.onrender.com` | The backend origin the browser calls. HTTPS remotely, no path. It is built into the bundle, so **redeploy after changing it**. |
+| `NEON_AUTH_BASE_URL` | `frontend/.env.local` | Required for accounts | The Neon Auth URL (Neon Console → **Settings → Better Auth**). Read only by the Next.js server. |
+| `NEON_AUTH_COOKIE_SECRET` | `frontend/.env.local` (secret) | Required for accounts (secret) | At least 32 random characters that sign the session cookie, e.g. from `openssl rand -base64 32`. Use a different value on Vercel. |
 
-No other frontend variable exists. The Turnstile site key comes from the backend.
+Without both `NEON_AUTH_` values, accounts are off: the site works and shows no sign-in link. Never give them a `NEXT_PUBLIC_` prefix. The Turnstile site key comes from the backend.
 
 ## Launcher
 

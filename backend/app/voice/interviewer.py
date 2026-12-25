@@ -23,6 +23,7 @@ from app.llm.response import extract_text
 from app.pipeline.contracts import ExtractionFailure
 from app.voice.agent_settings import END_FUNCTION, INTERVIEWER_MODEL_LABEL
 from app.voice.contracts import InterviewContext, VoiceFailure
+from app.voice.phone import PhoneMarkerFilter
 from app.voice.sessions import MAX_TRANSCRIPT_TURNS, ScreeningSession, TranscriptTurn
 
 logger = logging.getLogger(__name__)
@@ -185,7 +186,9 @@ def model_history(turns: list[tuple[str, str]], settings) -> list[tuple[str, str
     return [("human" if role == "user" else "ai", text) for role, text in kept]
 
 
-def render_prompt(context: InterviewContext, settings, elapsed_seconds: float) -> str:
+def render_prompt(
+    context: InterviewContext, settings, elapsed_seconds: float, phone: dict | None = None
+) -> str:
     total = settings.voice_screening_seconds
     facts = json.dumps(
         [fact.model_dump() for fact in context.facts], ensure_ascii=False, indent=None
@@ -210,6 +213,7 @@ def render_prompt(context: InterviewContext, settings, elapsed_seconds: float) -
         total_minutes=total // 60,
         max_follow_ups=1,
         end_marker=END_MARKER,
+        phone=phone,
     ).strip()
 
 
@@ -259,6 +263,23 @@ def _add_usage(tokens: dict, metadata: object) -> None:
             tokens[key] = (tokens[key] or 0) + value
 
 
+async def _model_stream(settings, messages: list[tuple[str, str]], options: dict) -> AsyncIterator:
+    """Try once more if the provider drops the connection before replying, as after idling."""
+    for last in (False, True):
+        replied = False
+        try:
+            model = get_chat_model(settings)
+            async for chunk in model.astream(messages, config={"callbacks": []}, **options):
+                replied = True
+                yield chunk
+            return
+        except Exception as exc:
+            code = get_provider(settings.ai_mode).error_code(exc)
+            if last or replied or code != "ai_unavailable":
+                raise
+            logger.warning("Interviewer connection failed (%s); retrying", type(exc).__name__)
+
+
 async def model_deltas(settings, system: str, history: list[tuple[str, str]]) -> AsyncIterator[str]:
     model_settings = interviewer_settings(settings)
     options: dict = {"max_tokens": settings.voice_max_output_tokens}
@@ -279,9 +300,7 @@ async def model_deltas(settings, system: str, history: list[tuple[str, str]]) ->
     outcome = "stopped"
     try:
         async with asyncio.timeout(settings.voice_turn_timeout_seconds):
-            stream = get_chat_model(model_settings).astream(
-                [("system", system), *history], config={"callbacks": []}, **options
-            )
+            stream = _model_stream(model_settings, [("system", system), *history], options)
             async for chunk in stream:
                 _add_usage(tokens, getattr(chunk, "usage_metadata", None))
                 stop = (getattr(chunk, "response_metadata", None) or {}).get("stopReason") or stop
@@ -348,9 +367,14 @@ def plan_turn(session: ScreeningSession, chat: ChatRequest, settings, now: float
     if settings.ai_mode == MOCK_MODE:
         text, end = scripted_reply(session.context, turns)
         return Turn(text, end, counted=True)
-    system = render_prompt(session.context, settings, elapsed)
+    phone = session.phone.prompt() if session.phone else None
+    system = render_prompt(session.context, settings, elapsed, phone)
     deltas = model_deltas(settings, system, model_history(turns, settings))
     return Turn(None, False, deltas, counted=True)
+
+
+def marker_filter(session: ScreeningSession) -> "MarkerFilter | PhoneMarkerFilter":
+    return PhoneMarkerFilter() if session.phone else MarkerFilter()
 
 
 def record(

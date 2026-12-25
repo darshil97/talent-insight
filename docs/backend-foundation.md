@@ -62,4 +62,4 @@ The FastAPI app factory, configuration loading, and the HTTP behaviour shared by
 ## Limitations
 
 - `/health` does not report database or provider readiness.
-- No authentication. Abuse controls are per-process limits and the optional Cloudflare Turnstile check before a screening.
+- No authentication: [accounts](accounts.md) exist in the frontend only, and no backend route checks them yet. Abuse controls are per-process limits and the optional Cloudflare Turnstile check before a screening.

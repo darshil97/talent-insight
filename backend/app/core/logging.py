@@ -13,12 +13,19 @@ class RequestIdFilter(logging.Filter):
         return True
 
 
+def _no_call_addresses(record: logging.LogRecord) -> bool:
+    """Uvicorn logs WebSocket paths even without its access log; ours hold a call's token."""
+    return "/phone/calls/" not in record.getMessage()
+
+
 class _AppHandler(logging.StreamHandler):
     """Marker type so repeated configuration never duplicates output."""
 
 
 def configure_logging(level: str = "INFO") -> None:
     """Configure only the `app` logger; Uvicorn and SDK loggers keep their own settings."""
+    # Adding the same filter again has no effect.
+    logging.getLogger("uvicorn.error").addFilter(_no_call_addresses)
     logger = logging.getLogger("app")
     logger.setLevel(level)
     handler = next((item for item in logger.handlers if isinstance(item, _AppHandler)), None)

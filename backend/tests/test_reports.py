@@ -389,6 +389,22 @@ def test_a_timeout_can_be_retried(make_app, api_request, model_calls):
     assert post_report(api_request, app, started).status_code == 200
 
 
+def test_a_dropped_provider_connection_is_retried(make_app, api_request, model_calls):
+    app = make_app(**BEDROCK)
+    started = start(api_request, app)
+    session = ended(app, started)
+    topics = list(dict((t.requirement_id, t) for t in session.context.topics).values())
+
+    def first_connection_is_stale(kwargs):
+        if len(model_calls) == 1:
+            raise ExtractionFailure("ai_unavailable")
+        return model_value(topics)
+
+    model_calls.value = first_connection_is_stale
+    assert post_report(api_request, app, started).status_code == 200
+    assert len(model_calls) == 2
+
+
 def test_simultaneous_requests_share_one_build(make_app, model_calls):
     app = make_app(**BEDROCK)
     release = asyncio.Event()
@@ -702,6 +718,7 @@ def test_prompts_refuse_and_record_steering():
         max_follow_ups=1,
         facts_json="[]",
         end_marker=interviewer.END_MARKER,
+        phone=None,
     )
     assert app_context.job_title in interviewer_prompt
     for rule in (
